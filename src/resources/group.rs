@@ -58,8 +58,44 @@ use self::image::*;
 const FILE_DIRECTORY_HEADER_SIZE: usize = 6;
 const FILE_DIRECTORY_ENTRY_SIZE: usize = 16;
 
-const fn is_png(image: &[u8]) -> bool {
-	matches!(image, [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..])
+fn cursor_directory_dimensions(image: &[u8]) -> Result<[u8; 2], Error> {
+	// Group entries can describe either the visible height or the combined DIB height.
+	let (width, height) = if image.starts_with(b"\x89PNG\r\n\x1a\n") {
+		let header = image.get(..33).ok_or(Error::Bounds)?;
+		if &header[8..16] != b"\0\0\0\x0dIHDR" {
+			return Err(Error::BadMagic);
+		}
+		let width = u32::from_be_bytes(header[16..20].try_into().unwrap());
+		let height = u32::from_be_bytes(header[20..24].try_into().unwrap());
+		(width, height)
+	}
+	else {
+		let size = u32::from_le_bytes(image.get(..4).ok_or(Error::Bounds)?.try_into().unwrap());
+		let header = image.get(..size as usize).ok_or(Error::Bounds)?;
+		let (width, height) = match size {
+			12 => {
+				let width = u16::from_le_bytes(header[4..6].try_into().unwrap());
+				let height = u16::from_le_bytes(header[6..8].try_into().unwrap());
+				(u32::from(width), u32::from(height))
+			},
+			40.. => {
+				let width = i32::from_le_bytes(header[4..8].try_into().unwrap());
+				let height = i32::from_le_bytes(header[8..12].try_into().unwrap());
+				(u32::try_from(width).map_err(|_| Error::Invalid)?, height.unsigned_abs())
+			},
+			_ => return Err(Error::BadMagic),
+		};
+		// The DIB height includes both the color bitmap and the AND mask.
+		if height % 2 != 0 {
+			return Err(Error::Invalid);
+		}
+		(width, height / 2)
+	};
+	if !(1..=256).contains(&width) || !(1..=256).contains(&height) {
+		return Err(Error::Invalid);
+	}
+	// A zero byte in the file directory represents 256 pixels.
+	Ok([width as u8, height as u8])
 }
 
 //----------------------------------------------------------------
@@ -155,7 +191,7 @@ impl<'a> ResourceGroup<'a> {
 	}
 	/// Reassembles the group as an icon (.ico) or cursor (.cur) file.
 	///
-	/// For cursors, the first four bytes of each image resource become the hotspot in the file directory entry.
+	/// For cursors, the image header supplies the directory dimensions and the first four bytes of the resource supply the hotspot.
 	///
 	/// # Errors
 	///
@@ -191,11 +227,8 @@ impl<'a> ResourceGroup<'a> {
 			match self.ty() {
 				ResourceGroupType::Icon => bytes.extend_from_slice(&entry_bytes[..8]),
 				ResourceGroupType::Cursor => {
-					let width = u16::from_le_bytes([entry_bytes[0], entry_bytes[1]]);
-					let height = u16::from_le_bytes([entry_bytes[2], entry_bytes[3]]);
-					// DIB group heights include the AND mask, whereas PNG heights describe only the image.
-					let height = if is_png(image) { height } else { height / 2 };
-					bytes.extend_from_slice(&[width as u8, height as u8, 0, 0]);
+					let [width, height] = cursor_directory_dimensions(image)?;
+					bytes.extend_from_slice(&[width, height, 0, 0]);
 					bytes.extend_from_slice(&resource[..4]);
 				},
 			}
