@@ -135,8 +135,8 @@ impl<'a, P: Copy + Pe<'a>> ExportDirectory<'a, P> {
 	///
 	/// * [`Null`][crate::Error::Null]: The function table RVA is zero.
 	/// * [`Overflow`][crate::Error::Overflow]: The declared table length overflows.
-	/// * [`Bounds`][crate::Error::Bounds], [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The function table cannot be read from the image.
-	pub fn functions(&self) -> Result<&'a [Rva]> {
+	/// * [`Bounds`][crate::Error::Bounds], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The function table cannot be read from the image.
+	pub fn functions(&self) -> Result<&'a [U32]> {
 		if self.image.AddressOfFunctions == 0 {
 			return Err(Error::Null);
 		}
@@ -152,8 +152,8 @@ impl<'a, P: Copy + Pe<'a>> ExportDirectory<'a, P> {
 	///
 	/// * [`Null`][crate::Error::Null]: The name table RVA is zero.
 	/// * [`Overflow`][crate::Error::Overflow]: The declared table length overflows.
-	/// * [`Bounds`][crate::Error::Bounds], [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The name table cannot be read from the image.
-	pub fn names(&self) -> Result<&'a [Rva]> {
+	/// * [`Bounds`][crate::Error::Bounds], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The name table cannot be read from the image.
+	pub fn names(&self) -> Result<&'a [U32]> {
 		if self.image.AddressOfNames == 0 {
 			return Err(Error::Null);
 		}
@@ -167,8 +167,8 @@ impl<'a, P: Copy + Pe<'a>> ExportDirectory<'a, P> {
 	///
 	/// * [`Null`][crate::Error::Null]: The name index table RVA is zero.
 	/// * [`Overflow`][crate::Error::Overflow]: The declared table length overflows.
-	/// * [`Bounds`][crate::Error::Bounds], [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The name index table cannot be read from the image.
-	pub fn name_indices(&self) -> Result<&'a [u16]> {
+	/// * [`Bounds`][crate::Error::Bounds], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The name index table cannot be read from the image.
+	pub fn name_indices(&self) -> Result<&'a [U16]> {
 		if self.image.AddressOfNameOrdinals == 0 {
 			return Err(Error::Null);
 		}
@@ -182,7 +182,7 @@ impl<'a, P: Copy + Pe<'a>> ExportDirectory<'a, P> {
 	///
 	/// * [`Null`][crate::Error::Null]: A nonempty table has a zero RVA.
 	/// * [`Overflow`][crate::Error::Overflow]: A declared table length overflows.
-	/// * [`Bounds`][crate::Error::Bounds], [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: A declared export table cannot be read.
+	/// * [`Bounds`][crate::Error::Bounds], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: A declared export table cannot be read.
 	pub fn by(&self) -> Result<ExportBy<'a, P>> {
 		// A null table RVA is valid only when the corresponding table is empty.
 		// Keeping the declared lengths intact here is important:
@@ -201,23 +201,24 @@ impl<'a, P: Copy + Pe<'a>> ExportDirectory<'a, P> {
 		// An export is forward if its rva points within data directory bounds
 		rva.wrapping_sub(self.datadir.VirtualAddress) < self.datadir.Size
 	}
-	pub(crate) fn symbol_from_rva(&self, rva: &'a Rva) -> Result<Export<'a>> {
-		if *rva == 0 {
+	pub(crate) fn symbol_from_rva(&self, entry: &'a U32) -> Result<Export<'a>> {
+		let rva = entry.get();
+		if rva == 0 {
 			Err(Error::Null)
 		}
-		else if self.is_forwarded(*rva) {
+		else if self.is_forwarded(rva) {
 			// Forwarder strings must be wholly contained in the export directory.
 			// Besides enforcing the PE format, bounding the scan prevents a corrupt
 			// entry from borrowing a terminator from unrelated section data.
 			let offset = rva.wrapping_sub(self.datadir.VirtualAddress) as usize;
 			let remaining = self.datadir.Size as usize - offset;
-			let bytes = self.pe.slice_bytes(*rva)?;
+			let bytes = self.pe.slice_bytes(rva)?;
 			let bytes = &bytes[..cmp::min(bytes.len(), remaining)];
 			let fwd = CStr::from_bytes(bytes).ok_or(Error::Encoding)?;
 			Ok(Export::Forward(fwd))
 		}
 		else {
-			Ok(Export::Symbol(rva))
+			Ok(Export::Symbol(entry))
 		}
 	}
 }
@@ -240,9 +241,9 @@ impl<'a, P: Copy + Pe<'a>> fmt::Debug for ExportDirectory<'a, P> {
 #[derive(Copy, Clone)]
 pub struct ExportBy<'a, P> {
 	exp: ExportDirectory<'a, P>,
-	functions: &'a [Rva],
-	names: &'a [Rva],
-	name_indices: &'a [u16],
+	functions: &'a [U32],
+	names: &'a [U32],
+	name_indices: &'a [U16],
 }
 impl<'a, P: Copy + Pe<'a>> ops::Deref for ExportBy<'a, P> {
 	type Target = ExportDirectory<'a, P>;
@@ -252,7 +253,7 @@ impl<'a, P: Copy + Pe<'a>> ops::Deref for ExportBy<'a, P> {
 }
 impl<'a, P: Copy + Pe<'a>> ExportBy<'a, P> {
 	/// Returns the export address table.
-	pub fn functions(&self) -> &'a [Rva] {
+	pub fn functions(&self) -> &'a [U32] {
 		self.functions
 	}
 	/// Returns the name address table.
@@ -260,13 +261,13 @@ impl<'a, P: Copy + Pe<'a>> ExportBy<'a, P> {
 	/// The values are RVAs to the exported function's name, to find its export look at the name index table with the same index.
 	///
 	/// The names are sorted allowing binary search lookup.
-	pub fn names(&self) -> &'a [Rva] {
+	pub fn names(&self) -> &'a [U32] {
 		self.names
 	}
 	/// Returns the name index table.
 	///
 	/// The values are indices (not ordinals!) into the export address table matching name with the same index in the name address table.
-	pub fn name_indices(&self) -> &'a [u16] {
+	pub fn name_indices(&self) -> &'a [U16] {
 		self.name_indices
 	}
 	/// Checks whether export names are sorted.
@@ -354,10 +355,7 @@ impl<'a, P: Copy + Pe<'a>> ExportBy<'a, P> {
 			match name.cmp(name_it) {
 				Less => upper_bound = i,
 				Greater => lower_bound = i + 1,
-				Equal => {
-					let &index = self.name_indices.get(i).ok_or(Error::Bounds)?;
-					return self.index(index as usize);
-				},
+				Equal => return self.hint(i),
 			};
 		}
 		// Name not found, return null
@@ -395,7 +393,7 @@ impl<'a, P: Copy + Pe<'a>> ExportBy<'a, P> {
 	/// * [`Null`][crate::Error::Null]: The export slot is empty.
 	/// * [`Encoding`][crate::Error::Encoding], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: A forwarded export cannot be read.
 	pub fn hint(&self, hint: usize) -> Result<Export<'a>> {
-		let &index = self.name_indices.get(hint).ok_or(Error::Bounds)?;
+		let index = self.name_indices.get(hint).ok_or(Error::Bounds)?.get();
 		self.index(index as usize)
 	}
 	/// Looks up an export by its hint and falls back to the name if the hint is incorrect.
@@ -429,7 +427,7 @@ impl<'a, P: Copy + Pe<'a>> ExportBy<'a, P> {
 	/// * [`Null`][crate::Error::Null]: The name RVA is zero.
 	/// * [`Encoding`][crate::Error::Encoding], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The name cannot be read.
 	pub fn name_of_hint(&self, hint: usize) -> Result<&'a CStr> {
-		let &name_rva = self.names.get(hint).ok_or(Error::Bounds)?;
+		let name_rva = self.names.get(hint).ok_or(Error::Bounds)?.get();
 		if name_rva == 0 {
 			return Err(Error::Null);
 		}
@@ -452,7 +450,7 @@ impl<'a, P: Copy + Pe<'a>> ExportBy<'a, P> {
 			return Err(Error::Bounds);
 		}
 		// Lookup the name index, accidentally quadratic :)
-		match self.name_indices.iter().position(|&i| i as usize == index) {
+		match self.name_indices.iter().position(|i| i.get() as usize == index) {
 			Some(hint) => {
 				// Lookup the name
 				let name = self.name_of_hint(hint)?;
@@ -480,7 +478,7 @@ impl<'a, P: Copy + Pe<'a>> ExportBy<'a, P> {
 	}
 	/// Returns named exports and their function table indices.
 	pub fn iter_name_indices(&self) -> impl Clone + Iterator<Item = (Result<&'a CStr>, usize)> {
-		(0..self.names().len()).map(move |hint| (self.name_of_hint(hint), self.name_indices[hint] as usize))
+		(0..self.names().len()).map(move |hint| (self.name_of_hint(hint), self.name_indices[hint].get() as usize))
 	}
 }
 impl<'a, P: Copy + Pe<'a>> fmt::Debug for ExportBy<'a, P> {

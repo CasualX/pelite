@@ -1,6 +1,7 @@
 #![cfg(feature = "std")]
 
 use pelite::pe64::*;
+use pelite::image::U32;
 use pelite::util::CStr;
 use pelite::{Error, PeMemory};
 
@@ -82,20 +83,20 @@ fn exports() {
 	assert_eq!(exports_by.names().len(), 20);
 	assert_eq!(exports_by.name_indices().len(), 20);
 
-	assert_eq!(exports_by.ordinal(9), Ok(Export::Symbol(&0x12D0)));
+	assert_eq!(exports_by.ordinal(9), Ok(Export::Symbol(&U32::new(0x12D0))));
 
 	let s_export_name = CStr::from_bytes(b"?fnPasswdsBypass@@YAHXZ\0").unwrap();
 
 	// Double check it can look up broken hints
 	let bad_hint = Import::ByName { hint: 5, name: s_export_name };
 	let good_hint = Import::ByName { hint: 11, name: s_export_name };
-	assert_eq!(exports_by.import(bad_hint), Ok(Export::Symbol(&0x1230)));
-	assert_eq!(exports_by.import(good_hint), Ok(Export::Symbol(&0x1230)));
+	assert_eq!(exports_by.import(bad_hint), Ok(Export::Symbol(&U32::new(0x1230))));
+	assert_eq!(exports_by.import(good_hint), Ok(Export::Symbol(&U32::new(0x1230))));
 
-	assert_eq!(exports_by.hint_name(5, s_export_name), Ok(Export::Symbol(&0x1230)));
-	assert_eq!(exports_by.hint_name(11, s_export_name), Ok(Export::Symbol(&0x1230)));
+	assert_eq!(exports_by.hint_name(5, s_export_name), Ok(Export::Symbol(&U32::new(0x1230))));
+	assert_eq!(exports_by.hint_name(11, s_export_name), Ok(Export::Symbol(&U32::new(0x1230))));
 
-	assert_eq!(exports_by.hint(0), Ok(Export::Symbol(&0x1260)));
+	assert_eq!(exports_by.hint(0), Ok(Export::Symbol(&U32::new(0x1260))));
 	assert_eq!(exports_by.name_of_hint(11), Ok(s_export_name));
 
 	assert_eq!(exports_by.name_lookup(11), Ok(good_hint));
@@ -117,12 +118,12 @@ fn wrap_get_export() {
 	let file_map = PeMemory::open(FILE_NAME).unwrap();
 	let file = pelite::PeFile::from_bytes(&file_map).unwrap();
 
-	assert_eq!(file.get_export("ThrowException"), Ok(pelite::Export::Symbol(&0x10C0)));
-	assert_eq!(file.get_export(0x14), Ok(pelite::Export::Symbol(&0x10C0)));
+	assert_eq!(file.get_export("ThrowException"), Ok(pelite::Export::Symbol(&U32::new(0x10C0))));
+	assert_eq!(file.get_export(0x14), Ok(pelite::Export::Symbol(&U32::new(0x10C0))));
 
 	let name = CStr::from_bytes(b"?fnPasswdsBypass@@YAHXZ\0").unwrap();
 	let import = pelite::Import::ByName { hint: 11, name };
-	assert_eq!(file.get_export(import), Ok(pelite::Export::Symbol(&0x1230)));
+	assert_eq!(file.get_export(import), Ok(pelite::Export::Symbol(&U32::new(0x1230))));
 }
 
 #[test]

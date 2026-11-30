@@ -5,7 +5,7 @@ use super::*;
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Export<'a> {
 	/// Standard exported symbol.
-	Symbol(&'a u32),
+	Symbol(&'a image::U32),
 	/// This export is forwarded to another dll.
 	///
 	/// Format of the string is `"DllName.ExportName"`.
@@ -17,7 +17,7 @@ impl<'a> Export<'a> {
 	#[inline]
 	pub fn symbol(self) -> Option<u32> {
 		match self {
-			Export::Symbol(&rva) => Some(rva),
+			Export::Symbol(rva) => Some(rva.get()),
 			_ => None,
 		}
 	}
@@ -77,9 +77,9 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::Export
 	///
 	/// * [`Null`][crate::Error::Null]: The function table RVA is zero.
 	/// * [`Overflow`][crate::Error::Overflow]: The declared table length overflows.
-	/// * [`Bounds`][crate::Error::Bounds], [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The function table cannot be read from the image.
+	/// * [`Bounds`][crate::Error::Bounds], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The function table cannot be read from the image.
 	#[inline]
-	pub fn functions(&self) -> Result<&'a [u32]> {
+	pub fn functions(&self) -> Result<&'a [image::U32]> {
 		match self {
 			Wrap::T32(exports) => exports.functions(),
 			Wrap::T64(exports) => exports.functions(),
@@ -91,9 +91,9 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::Export
 	///
 	/// * [`Null`][crate::Error::Null]: The name table RVA is zero.
 	/// * [`Overflow`][crate::Error::Overflow]: The declared table length overflows.
-	/// * [`Bounds`][crate::Error::Bounds], [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The name table cannot be read from the image.
+	/// * [`Bounds`][crate::Error::Bounds], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The name table cannot be read from the image.
 	#[inline]
-	pub fn names(&self) -> Result<&'a [u32]> {
+	pub fn names(&self) -> Result<&'a [image::U32]> {
 		match self {
 			Wrap::T32(exports) => exports.names(),
 			Wrap::T64(exports) => exports.names(),
@@ -105,9 +105,9 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::Export
 	///
 	/// * [`Null`][crate::Error::Null]: The name index table RVA is zero.
 	/// * [`Overflow`][crate::Error::Overflow]: The declared table length overflows.
-	/// * [`Bounds`][crate::Error::Bounds], [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The name index table cannot be read from the image.
+	/// * [`Bounds`][crate::Error::Bounds], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The name index table cannot be read from the image.
 	#[inline]
-	pub fn name_indices(&self) -> Result<&'a [u16]> {
+	pub fn name_indices(&self) -> Result<&'a [image::U16]> {
 		match self {
 			Wrap::T32(exports) => exports.name_indices(),
 			Wrap::T64(exports) => exports.name_indices(),
@@ -119,7 +119,7 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::Export
 	///
 	/// * [`Null`][crate::Error::Null]: A nonempty table has a zero RVA.
 	/// * [`Overflow`][crate::Error::Overflow]: A declared table length overflows.
-	/// * [`Bounds`][crate::Error::Bounds], [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: A declared export table cannot be read.
+	/// * [`Bounds`][crate::Error::Bounds], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: A declared export table cannot be read.
 	#[inline]
 	pub fn by(&self) -> Result<Wrap<pe32::ExportBy<'a, Pe32>, pe64::ExportBy<'a, Pe64>>> {
 		match self {
@@ -171,7 +171,7 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::Export
 	}
 	/// Returns the export address table.
 	#[inline]
-	pub fn functions(&self) -> &'a [u32] {
+	pub fn functions(&self) -> &'a [image::U32] {
 		match self {
 			Wrap::T32(by) => by.functions(),
 			Wrap::T64(by) => by.functions(),
@@ -179,7 +179,7 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::Export
 	}
 	/// Returns the name address table.
 	#[inline]
-	pub fn names(&self) -> &'a [u32] {
+	pub fn names(&self) -> &'a [image::U32] {
 		match self {
 			Wrap::T32(by) => by.names(),
 			Wrap::T64(by) => by.names(),
@@ -187,7 +187,7 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::Export
 	}
 	/// Returns the name index table.
 	#[inline]
-	pub fn name_indices(&self) -> &'a [u16] {
+	pub fn name_indices(&self) -> &'a [image::U16] {
 		match self {
 			Wrap::T32(by) => by.name_indices(),
 			Wrap::T64(by) => by.name_indices(),
@@ -332,7 +332,7 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::Export
 		}
 	}
 	#[inline]
-	fn symbol_from_rva(&self, rva: &'a u32) -> Result<Export<'a>> {
+	fn symbol_from_rva(&self, rva: &'a image::U32) -> Result<Export<'a>> {
 		match self {
 			Wrap::T32(by) => by.symbol_from_rva(rva),
 			Wrap::T64(by) => by.symbol_from_rva(rva),
@@ -351,7 +351,7 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::Export
 	/// Returns an iterator over functions exported by name, returning their name and index in the functions table.
 	#[inline]
 	pub fn iter_name_indices(&self) -> impl Clone + Iterator<Item = (Result<&'a CStr>, usize)> {
-		(0..self.names().len()).map(move |hint| (self.name_of_hint(hint), self.name_indices()[hint] as usize))
+		(0..self.names().len()).map(move |hint| (self.name_of_hint(hint), self.name_indices()[hint].get() as usize))
 	}
 }
 
