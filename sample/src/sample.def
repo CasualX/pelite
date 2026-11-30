@@ -1,0 +1,18 @@
+EXPORTS
+    SampleAnalyzeText        @1
+    SampleFingerprint        @2
+    SampleThreadReports      @3
+    SamplePackReport         @4
+    SampleFileVersionSize    @5
+    SampleShowAbout          @6
+    SampleCheckInheritance   @8
+    SampleCheckCppExceptions @9
+    SampleLibraryVersion     @10 DATA
+    SampleFixtureDescriptor  @11 DATA
+    SampleCurrentProcessId=KERNEL32.GetCurrentProcessId @12
+    SampleScratchPage        @13 DATA
+    SampleHashText=SampleFingerprint @15
+    SampleCompletedReports   @17
+    SampleStatusMessage      @18
+    SampleNetworkOrder=WS2_32.htons @20
+    SampleFingerprintByOrdinal=SampleFingerprint @24 NONAME

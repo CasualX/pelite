@@ -1,0 +1,10 @@
+{
+  "title": "PeLite text report",
+  "type": "object",
+  "required": ["characters", "lines", "digits"],
+  "properties": {
+    "characters": { "type": "integer", "minimum": 0 },
+    "lines": { "type": "integer", "minimum": 0 },
+    "digits": { "type": "integer", "minimum": 0 }
+  }
+}

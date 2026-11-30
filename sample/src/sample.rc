@@ -1,0 +1,128 @@
+#pragma code_page(65001)
+#include <winres.h>
+#include "sample-resources.h"
+
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
+
+2 RT_MANIFEST "sample.manifest"
+IDI_REPORT ICON "report.ico"
+IDC_SAMPLE_POINTER CURSOR "report.cur"
+IDB_SAMPLE_COLORS BITMAP "colors.bmp"
+
+REPORT_EXAMPLE RCDATA
+BEGIN
+    "Order 38\r\n", "Items 125\r\n", "Total 750\r\n", 0x00
+END
+
+REPORT_SCHEMA JSON "report-schema.json"
+REPORT_HELP 23 "report-help.html"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+IDD_ABOUT DIALOG 0, 0, 194, 76
+STYLE DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About PeLite Sample"
+FONT 9, "Segoe UI"
+BEGIN
+    ICON        IDI_REPORT, -1, 10, 12, 20, 20
+    LTEXT       "PeLite Sample Library", -1, 40, 12, 146, 10
+    LTEXT       "Text report library, version 1.3.0", -1, 40, 25, 146, 10
+    DEFPUSHBUTTON "OK", IDOK, 134, 54, 50, 14
+END
+
+TEXT_REPORT DIALOGEX 0, 0, 234, 157
+STYLE DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Text report"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    GROUPBOX    "Input", -1, 8, 8, 218, 77
+    EDITTEXT    IDC_TEXT, 17, 21, 200, 34, ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL
+    AUTOCHECKBOX "Count &digits", IDC_COUNT_DIGITS, 17, 63, 90, 10
+    COMBOBOX    IDC_FORMAT, 136, 60, 81, 45, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT       "Result:", -1, 8, 96, 34, 10
+    EDITTEXT    IDC_RESULT, 45, 93, 181, 14, ES_READONLY | ES_AUTOHSCROLL
+    CONTROL     IDB_SAMPLE_COLORS, -1, "Static", SS_BITMAP, 8, 113, 218, 12
+    DEFPUSHBUTTON "&Analyze", IDC_ANALYZE, 116, 134, 52, 14
+    PUSHBUTTON  "Close", IDCANCEL, 174, 134, 52, 14
+END
+
+IDM_REPORT MENU
+BEGIN
+    POPUP "&Report"
+    BEGIN
+        MENUITEM "&Analyze\tCtrl+Enter", IDC_ANALYZE
+        MENUITEM SEPARATOR
+        MENUITEM "&Close\tEsc", IDCANCEL
+    END
+END
+
+IDM_REPORT ACCELERATORS
+BEGIN
+    VK_RETURN, IDC_ANALYZE, VIRTKEY, CONTROL
+    VK_ESCAPE, IDCANCEL, VIRTKEY
+END
+
+STRINGTABLE
+BEGIN
+    IDS_ABOUT  "PeLite Sample Library"
+    IDS_READY  "Enter text to analyze."
+    IDS_RESULT "%u characters, %u lines, %u digits"
+END
+
+1 VERSIONINFO
+ FILEVERSION 1,3,0,0
+ PRODUCTVERSION 1,3,0,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "PeLite UI"
+            VALUE "FileDescription", "PeLite Sample Library"
+            VALUE "FileVersion", "1.3.0"
+            VALUE "InternalName", "sample"
+            VALUE "OriginalFilename", SAMPLE_FILENAME
+            VALUE "ProductName", "PeLite UI example binaries"
+            VALUE "ProductVersion", "1.3.0"
+        END
+        BLOCK "040C04B0"
+        BEGIN
+            VALUE "CompanyName", "PeLite UI"
+            VALUE "FileDescription", "Bibliothèque d’exemple PeLite"
+            VALUE "FileVersion", "1.3.0"
+            VALUE "InternalName", "sample"
+            VALUE "OriginalFilename", SAMPLE_FILENAME
+            VALUE "ProductName", "Exemples binaires PeLite UI"
+            VALUE "ProductVersion", "1.3.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200, 0x040C, 1200
+    END
+END
+
+LANGUAGE LANG_FRENCH, SUBLANG_FRENCH
+
+IDD_ABOUT DIALOG 0, 0, 194, 76
+STYLE DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "À propos de l’exemple PeLite"
+FONT 9, "Segoe UI"
+BEGIN
+    ICON        IDI_REPORT, -1, 10, 12, 20, 20
+    LTEXT       "Bibliothèque d’exemple PeLite", -1, 40, 12, 146, 10
+    LTEXT       "Rapport de texte, version 1.3.0", -1, 40, 25, 146, 10
+    DEFPUSHBUTTON "OK", IDOK, 134, 54, 50, 14
+END
+
+STRINGTABLE
+BEGIN
+    IDS_ABOUT  "Bibliothèque d’exemple PeLite"
+    IDS_READY  "Saisissez le texte à analyser."
+    IDS_RESULT "%u caractères, %u lignes, %u chiffres"
+END

@@ -1,4 +1,3 @@
-#include <cstdio>
 #include <typeinfo>
 
 #define FIXTURE_NOINLINE __declspec(noinline)
@@ -72,17 +71,16 @@ public:
 	int id() const override { return value + static_cast<int>(payload); }
 };
 
-FIXTURE_NOINLINE int observe(const Root& object) {
-	std::printf("%s: %d\n", typeid(object).name(), object.id());
-	return object.id();
+FIXTURE_NOINLINE bool checkRoot(const Root& object, const std::type_info& type, int expected) {
+	return typeid(object) == type && object.id() == expected;
 }
-FIXTURE_NOINLINE int observe_other(const Other& object) {
-	std::printf("%s: %d\n", typeid(object).name(), object.second());
-	return object.second();
+FIXTURE_NOINLINE bool checkOther(const Other& object, const std::type_info& type, int expected) {
+	return typeid(object) == type && object.second() == expected;
 }
 } // namespace fixture
 
-int main() {
+// The .def export keeps the checks, vtables, and RTTI reachable in the DLL.
+extern "C" int SampleCheckInheritance() {
 	using namespace fixture;
 	Root root;
 	Single single;
@@ -102,14 +100,27 @@ int main() {
 	Implementation implementation;
 	WithPlain with_plain;
 	Template<int> template_object;
-	observe(root); observe(single); observe(multilevel); observe_other(other);
-	observe(multiple); observe_other(multiple); observe(left); observe(right);
-	observe(static_cast<Left&>(diamond)); observe(static_cast<Right&>(diamond));
-	observe(virtual_single); observe(virtual_left); observe(virtual_right);
-	observe(virtual_diamond);
-	observe(static_cast<Left&>(mixed)); observe(static_cast<VirtualRight&>(mixed));
-	observe(*private_object.base()); observe(*protected_object.base());
-	observe_other(implementation); observe(with_plain); observe(template_object);
+	const bool dispatch_ok = checkRoot(root, typeid(Root), 7)
+		&& checkRoot(single, typeid(Single), 17)
+		&& checkRoot(multilevel, typeid(Multilevel), 27)
+		&& checkOther(other, typeid(Other), 11)
+		&& checkRoot(multiple, typeid(Multiple), 37)
+		&& checkOther(multiple, typeid(Multiple), 41)
+		&& checkRoot(left, typeid(Left), 7)
+		&& checkRoot(right, typeid(Right), 7)
+		&& checkRoot(static_cast<Left&>(diamond), typeid(Diamond), 7)
+		&& checkRoot(static_cast<Right&>(diamond), typeid(Diamond), 7)
+		&& checkRoot(virtual_single, typeid(VirtualSingle), 47)
+		&& checkRoot(virtual_left, typeid(VirtualLeft), 7)
+		&& checkRoot(virtual_right, typeid(VirtualRight), 7)
+		&& checkRoot(virtual_diamond, typeid(VirtualDiamond), 57)
+		&& checkRoot(static_cast<Left&>(mixed), typeid(Mixed), 7)
+		&& checkRoot(static_cast<VirtualRight&>(mixed), typeid(Mixed), 7)
+		&& checkRoot(*private_object.base(), typeid(Private), 67)
+		&& checkRoot(*protected_object.base(), typeid(Protected), 77)
+		&& checkOther(implementation, typeid(Implementation), 11)
+		&& checkRoot(with_plain, typeid(WithPlain), 7)
+		&& checkRoot(template_object, typeid(Template<int>), 24);
 	Interface* interface_pointer = &implementation;
 	Root* root_pointer = &multiple;
 	Other* cross_cast = dynamic_cast<Other*>(root_pointer);
@@ -117,13 +128,12 @@ int main() {
 	Root* shared_right = static_cast<VirtualRight*>(&virtual_diamond);
 	Root* repeated_left = static_cast<Left*>(&diamond);
 	Root* repeated_right = static_cast<Right*>(&diamond);
-	bool ok = cross_cast == static_cast<Other*>(&multiple)
+	const bool casts_ok = cross_cast == static_cast<Other*>(&multiple)
 		&& dynamic_cast<Multiple*>(root_pointer) == &multiple
 		&& dynamic_cast<Single*>(root_pointer) == nullptr
 		&& shared_left == shared_right && repeated_left != repeated_right
 		&& dynamic_cast<Private*>(private_object.base()) == nullptr
 		&& dynamic_cast<Protected*>(protected_object.base()) == nullptr
 		&& interface_pointer->execute() == 80;
-	std::puts(ok ? "inheritance checks passed" : "inheritance checks FAILED");
-	return ok ? 0 : 1;
+	return dispatch_ok && casts_ok ? 0 : 1;
 }

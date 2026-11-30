@@ -29,7 +29,9 @@ Tools
 
 The workspace includes [pelite-cli](pelite-cli/readme.md) for inspecting PE binaries
 from the command line. Its README covers the commands, getting started, and output
-formats; the [demos](demo/readme.md) have more examples.
+formats. The [sample project](sample/readme.md) provides the 32-bit `sample.dll`
+and 64-bit `sample64.dll` with C++ RTTI and a range of PE structures. The
+[demos](demo/readme.md) have more examples.
 
 Library
 -------
