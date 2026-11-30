@@ -22,7 +22,7 @@ let file = pelite::PeFile::from_bytes(image)?;
 let exports = file.exports()?;
 
 for &name_rva in exports.names()? {
-	println!("{}", file.derva_c_str(name_rva)?);
+	println!("{}", file.derva_c_str(name_rva.get())?);
 }
 # Ok(())
 # }

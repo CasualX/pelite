@@ -251,6 +251,52 @@ impl<T: fmt::Display> fmt::Display for IMAGE_VERSION<T> {
 	}
 }
 
+/// A 16-bit image value stored with byte alignment.
+///
+/// Some PE structures may not be naturally aligned. Representing their 16-bit
+/// members this way preserves the image layout without making the whole
+/// containing structure packed (and consequently awkward to borrow from).
+#[derive(Copy, Clone, Default, Eq, PartialEq, Ord, PartialOrd)]
+#[repr(transparent)]
+pub struct U16(pub [u8; 2]);
+impl U16 {
+	#[inline]
+	pub const fn new(value: u16) -> U16 {
+		U16(value.to_ne_bytes())
+	}
+	#[inline]
+	pub const fn get(self) -> u16 {
+		u16::from_ne_bytes(self.0)
+	}
+	#[inline]
+	pub fn set(&mut self, value: u16) {
+		*self = U16::new(value);
+	}
+}
+impl From<u16> for U16 {
+	#[inline]
+	fn from(value: u16) -> U16 {
+		U16::new(value)
+	}
+}
+impl From<U16> for u16 {
+	#[inline]
+	fn from(value: U16) -> u16 {
+		value.get()
+	}
+}
+impl fmt::Debug for U16 {
+	fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+		self.get().fmt(f)
+	}
+}
+#[cfg(feature = "serde")]
+impl serde::Serialize for U16 {
+	fn serialize<S: serde::Serializer>(&self, serializer: S) -> core::result::Result<S::Ok, S::Error> {
+		serializer.serialize_u16(self.get())
+	}
+}
+
 /// A 32-bit image value stored with byte alignment.
 ///
 /// Some PE structures may not be naturally aligned. Representing their 32-bit
@@ -270,7 +316,7 @@ impl U32 {
 	}
 	#[inline]
 	pub fn set(&mut self, value: u32) {
-		self.0 = value.to_ne_bytes();
+		*self = U32::new(value);
 	}
 }
 impl From<u32> for U32 {
@@ -307,8 +353,8 @@ impl serde::Serialize for U32 {
 pub struct U64(pub [u8; 8]);
 impl U64 {
 	#[inline]
-	pub const fn new(value: u64) -> Self {
-		Self(value.to_ne_bytes())
+	pub const fn new(value: u64) -> U64 {
+		U64(value.to_ne_bytes())
 	}
 	#[inline]
 	pub const fn get(self) -> u64 {
@@ -316,18 +362,18 @@ impl U64 {
 	}
 	#[inline]
 	pub fn set(&mut self, value: u64) {
-		*self = Self::new(value);
+		*self = U64::new(value);
 	}
 }
 impl From<u64> for U64 {
 	#[inline]
-	fn from(value: u64) -> Self {
-		Self::new(value)
+	fn from(value: u64) -> U64 {
+		U64::new(value)
 	}
 }
 impl From<U64> for u64 {
 	#[inline]
-	fn from(value: U64) -> Self {
+	fn from(value: U64) -> u64 {
 		value.get()
 	}
 }
@@ -1409,6 +1455,7 @@ unsafe impl Pod for IMAGE_RESOURCE_DATA_ENTRY {}
 unsafe impl Pod for VS_VERSION {}
 unsafe impl Pod for VS_FIXEDFILEINFO {}
 unsafe impl Pod for IMAGE_BASE_RELOCATION {}
+unsafe impl Pod for U16 {}
 unsafe impl Pod for U32 {}
 unsafe impl Pod for U64 {}
 unsafe impl Pod for IMAGE_LOAD_CONFIG_DIRECTORY32 {}
@@ -1471,6 +1518,8 @@ assert_sizeof!(16, IMAGE_RESOURCE_DIRECTORY);
 assert_sizeof!(8, IMAGE_RESOURCE_DIRECTORY_ENTRY);
 assert_sizeof!(16, IMAGE_RESOURCE_DATA_ENTRY);
 assert_sizeof!(8, IMAGE_BASE_RELOCATION);
+assert_sizeof!(2, U16);
+assert_alignof!(1, U16);
 assert_sizeof!(4, U32);
 assert_alignof!(1, U32);
 assert_sizeof!(8, U64);
