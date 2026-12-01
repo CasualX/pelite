@@ -297,6 +297,7 @@ mod tests {
 		let icon = resources.find_icon(name).unwrap().to_vec().unwrap();
 
 		assert_eq!(icon, group.to_vec().unwrap());
+		assert_eq!(icon, resources.default_icon().unwrap().to_vec().unwrap());
 		assert_eq!(&icon[..4], &[0, 0, 1, 0]);
 		assert_eq!(u16::from_le_bytes([icon[4], icon[5]]) as usize, group.entries().len());
 		assert_eq!(
