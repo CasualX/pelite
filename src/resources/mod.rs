@@ -202,11 +202,27 @@ pub enum ResourceName<'a> {
 }
 /// Predefined resource name constants.
 impl<'a> ResourceName<'a> {
-	pub const MANIFEST: ResourceName<'a> = ResourceName::Id(crate::image::RT_MANIFEST as u32);
-	pub const VERSION: ResourceName<'a> = ResourceName::Id(crate::image::RT_VERSION as u32);
+	pub const CURSOR: ResourceName<'a> = ResourceName::Id(crate::image::RT_CURSOR as u32);
+	pub const BITMAP: ResourceName<'a> = ResourceName::Id(crate::image::RT_BITMAP as u32);
+	pub const ICON: ResourceName<'a> = ResourceName::Id(crate::image::RT_ICON as u32);
+	pub const MENU: ResourceName<'a> = ResourceName::Id(crate::image::RT_MENU as u32);
+	pub const DIALOG: ResourceName<'a> = ResourceName::Id(crate::image::RT_DIALOG as u32);
 	pub const STRING: ResourceName<'a> = ResourceName::Id(crate::image::RT_STRING as u32);
-	pub const GROUP_ICON: ResourceName<'a> = ResourceName::Id(crate::image::RT_GROUP_ICON as u32);
+	pub const FONTDIR: ResourceName<'a> = ResourceName::Id(crate::image::RT_FONTDIR as u32);
+	pub const FONT: ResourceName<'a> = ResourceName::Id(crate::image::RT_FONT as u32);
+	pub const ACCELERATOR: ResourceName<'a> = ResourceName::Id(crate::image::RT_ACCELERATOR as u32);
+	pub const RCDATA: ResourceName<'a> = ResourceName::Id(crate::image::RT_RCDATA as u32);
+	pub const MESSAGETABLE: ResourceName<'a> = ResourceName::Id(crate::image::RT_MESSAGETABLE as u32);
 	pub const GROUP_CURSOR: ResourceName<'a> = ResourceName::Id(crate::image::RT_GROUP_CURSOR as u32);
+	pub const GROUP_ICON: ResourceName<'a> = ResourceName::Id(crate::image::RT_GROUP_ICON as u32);
+	pub const VERSION: ResourceName<'a> = ResourceName::Id(crate::image::RT_VERSION as u32);
+	pub const DLGINCLUDE: ResourceName<'a> = ResourceName::Id(crate::image::RT_DLGINCLUDE as u32);
+	pub const PLUGPLAY: ResourceName<'a> = ResourceName::Id(crate::image::RT_PLUGPLAY as u32);
+	pub const VXD: ResourceName<'a> = ResourceName::Id(crate::image::RT_VXD as u32);
+	pub const ANICURSOR: ResourceName<'a> = ResourceName::Id(crate::image::RT_ANICURSOR as u32);
+	pub const ANIICON: ResourceName<'a> = ResourceName::Id(crate::image::RT_ANIICON as u32);
+	pub const HTML: ResourceName<'a> = ResourceName::Id(crate::image::RT_HTML as u32);
+	pub const MANIFEST: ResourceName<'a> = ResourceName::Id(crate::image::RT_MANIFEST as u32);
 }
 impl<'a> ResourceName<'a> {
 	#[inline(never)]
