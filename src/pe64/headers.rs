@@ -196,7 +196,11 @@ serde_impl! {
 			let data_directory_names = (0..self.pe.data_directory().len()).map(stringify::DirectoryEntry).map(stringify::DirectoryEntry::to_str);
 			state.serialize_field("DataDirectory.Names", &SerdeIter(data_directory_names))?;
 
-			let data_directory_sects = self.pe.data_directory().iter().map(|dd| {
+			let data_directory_sects = self.pe.data_directory().iter().enumerate().map(|(index, dd)| {
+				// The certificate table's address is a file offset.
+				if index == IMAGE_DIRECTORY_ENTRY_SECURITY {
+					return None;
+				}
 				self.pe.section_headers().iter()
 					.position(|&sect| dd.VirtualAddress >= sect.VirtualAddress && dd.VirtualAddress < sect.VirtualAddress.wrapping_add(sect.VirtualSize))
 					.map(|index| index as u32)

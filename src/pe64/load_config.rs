@@ -114,7 +114,7 @@ impl<'a, P: Copy + Pe<'a>> LoadConfigDirectory<'a, P> {
 	/// * [`Bounds`][crate::Error::Bounds]: This directory revision does not contain the cookie field, or the cookie lies outside the image.
 	/// * [`Null`][crate::Error::Null]: The cookie address is zero.
 	/// * [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The cookie cannot be read.
-	pub fn security_cookie(&self) -> Result<&'a u32> {
+	pub fn security_cookie(&self) -> Result<&'a SecurityCookie> {
 		let security_cookie = self.get(dataview::Field!(IMAGE_LOAD_CONFIG_DIRECTORY.SecurityCookie)).ok_or(Error::Bounds)?;
 		self.pe.deref(Va::from(security_cookie).into())
 	}

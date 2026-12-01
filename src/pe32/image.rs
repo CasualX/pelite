@@ -23,6 +23,8 @@ pub type IMAGE_DYNAMIC_RELOCATION = IMAGE_DYNAMIC_RELOCATION32;
 pub type IMAGE_GUARDCF = IMAGE_GUARDCF32;
 pub type IMAGE_TLS_DIRECTORY = IMAGE_TLS_DIRECTORY32;
 
+pub type SecurityCookie = u32;
+
 /// Relative virtual address type, these are all offsets from the base of the mapped image in memory.
 pub type Rva = u32;
 /// Virtual address type, absolute address as known by the image. Not always the same as a pointer.

@@ -1275,6 +1275,9 @@ pub struct RUNTIME_FUNCTION {
 	pub UnwindData: u32,
 }
 
+/// Low bit of `UnwindData` indicating an RVA to another `RUNTIME_FUNCTION`.
+pub const RUNTIME_FUNCTION_INDIRECT: u32 = 0x1;
+
 #[derive(Copy, Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[repr(C)]

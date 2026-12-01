@@ -46,7 +46,7 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::LoadCo
 			Wrap::T64(load_config) => Wrap::T64(load_config.image_copy()),
 		}
 	}
-	/// Returns the default security cookie.
+	/// Returns the default security cookie as a `u64` in either PE format.
 	///
 	/// # Errors
 	///
@@ -54,10 +54,10 @@ impl<'a, Pe32: Copy + pe32::Pe<'a>, Pe64: Copy + pe64::Pe<'a>> Wrap<pe32::LoadCo
 	/// * [`Null`][crate::Error::Null]: The cookie address is zero.
 	/// * [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The cookie cannot be read.
 	#[inline]
-	pub fn security_cookie(&self) -> Result<&'a u32> {
+	pub fn security_cookie(&self) -> Result<u64> {
 		match self {
-			Wrap::T32(load_config) => load_config.security_cookie(),
-			Wrap::T64(load_config) => load_config.security_cookie(),
+			Wrap::T32(load_config) => load_config.security_cookie().map(|cookie| *cookie as u64),
+			Wrap::T64(load_config) => load_config.security_cookie().map(|cookie| cookie.get()),
 		}
 	}
 	/// Returns the structured exception handler table.

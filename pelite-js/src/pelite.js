@@ -403,7 +403,7 @@ export function demangle(name) {
 
 /** Missing fields in older load-config revisions are zero-filled in image.
  * Offsets are byte offsets from the start of the load configuration directory.
- * @typedef {{ image: PeLoadConfigImage, offsets: Record<keyof PeLoadConfigImage, number>, size: number, security_cookie: number | null, se_handler_table: number[] | null }} PeLoadConfig
+ * @typedef {{ image: PeLoadConfigImage, offsets: Record<keyof PeLoadConfigImage, number>, size: number, security_cookie: number | bigint | null, se_handler_table: number[] | null }} PeLoadConfig
  */
 
 /** @typedef {{ BeginAddress: number, EndAddress: number, UnwindData: number }} PeRuntimeFunctionImage */
@@ -471,7 +471,7 @@ export function demangle(name) {
 /**
  * Parsed TLS directory. A null callback array can mean an absent pointer or unreadable data;
  * image.AddressOfCallBacks distinguishes the absent pointer (zero).
- * @typedef {{ image: Record<string, number | bigint> & { AddressOfCallBacks: number | bigint }, raw_data: string | null, slot: number | null, callbacks: number[] | bigint[] | null }} PeTls
+ * @typedef {{ image: Record<string, number | bigint> & { AddressOfCallBacks: number | bigint }, raw_data: string | null, callbacks: number[] | bigint[] | null }} PeTls
  */
 
 /**
