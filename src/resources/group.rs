@@ -41,7 +41,7 @@ for (name, group) in resources.icons().filter_map(Result::ok) {
  */
 
 use alloc::vec::Vec;
-use core::{fmt, mem, slice};
+use core::{fmt, mem};
 
 #[cfg(feature = "std")]
 use std::io;
@@ -129,6 +129,7 @@ impl<'a> From<ResourceGroupType> for super::ResourceName<'a> {
 pub struct ResourceGroup<'a> {
 	resources: ResourceDirectory<'a>,
 	image: &'a GRPICONDIR,
+	entries: &'a [GRPICONDIRENTRY],
 }
 impl<'a> ResourceGroup<'a> {
 	/// Parses an icon or cursor group resource.
@@ -144,18 +145,19 @@ impl<'a> ResourceGroup<'a> {
 		if !bytes.as_ptr().aligned_to(2) {
 			return Err(Error::Misaligned);
 		}
-		if bytes.len() < mem::size_of::<GRPICONDIR>() {
-			return Err(Error::Bounds);
-		}
-		let image: &'a GRPICONDIR = unsafe { &*(bytes.as_ptr() as *const GRPICONDIR) };
+		let view = dataview::DataView::from(bytes);
+		let image: &GRPICONDIR = view.try_get(0).ok_or(Error::Bounds)?;
 		if image.idReserved != 0 || !(image.idType == 1 || image.idType == 2) {
 			return Err(Error::BadMagic);
 		}
-		let total_size = mem::size_of::<GRPICONDIR>() + image.idCount as usize * mem::size_of::<GRPICONDIRENTRY>();
+		let header_size = mem::size_of::<GRPICONDIR>();
+		let count = image.idCount as usize;
+		let total_size = header_size + count * mem::size_of::<GRPICONDIRENTRY>();
 		if bytes.len() != total_size {
 			return Err(Error::Bounds);
 		}
-		Ok(ResourceGroup { resources, image })
+		let entries = view.slice(header_size, count);
+		Ok(ResourceGroup { resources, image, entries })
 	}
 	/// Returns the group header.
 	pub fn header(&self) -> &'a GRPICONDIR {
@@ -163,12 +165,7 @@ impl<'a> ResourceGroup<'a> {
 	}
 	/// Returns the group entries.
 	pub fn entries(&self) -> &'a [GRPICONDIRENTRY] {
-		let len = self.image.idCount as usize;
-		// Checked by try_from constructor
-		unsafe {
-			let ptr = (self.image as *const GRPICONDIR).offset(1) as *const GRPICONDIRENTRY;
-			slice::from_raw_parts(ptr, len)
-		}
+		self.entries
 	}
 	/// Returns the group resource type.
 	pub fn ty(&self) -> ResourceGroupType {
@@ -268,8 +265,7 @@ impl fmt::Debug for ResourceGroup<'_> {
 #[cfg(all(feature = "std", feature = "serde"))]
 impl serde::Serialize for ResourceGroup<'_> {
 	fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-		let mut bytes = Vec::new();
-		mem::forget(self.write(&mut bytes));
+		let bytes = self.to_vec().map_err(serde::ser::Error::custom)?;
 		#[cfg(feature = "basenc")]
 		if serializer.is_human_readable() {
 			return serializer.serialize_str(&basenc::Base64Std.encode(&bytes));
@@ -307,6 +303,20 @@ mod tests {
 			u32::from_le_bytes(icon[18..22].try_into().unwrap()) as usize,
 			FILE_DIRECTORY_HEADER_SIZE + group.entries().len() * FILE_DIRECTORY_ENTRY_SIZE,
 		);
+
+		#[cfg(all(feature = "std", feature = "serde"))]
+		{
+			use crate::image::{IMAGE_DATA_DIRECTORY, IMAGE_RESOURCE_DIRECTORY};
+			use crate::resources::{ResourceDirectory, ResourceName};
+			use super::ResourceGroup;
+
+			let root: IMAGE_RESOURCE_DIRECTORY = dataview::zeroed();
+			let data_directory: IMAGE_DATA_DIRECTORY = dataview::zeroed();
+			let empty_resources = ResourceDirectory::new(dataview::bytes(&root), &data_directory);
+			let group_bytes = resources.find_resource(&[ResourceName::GROUP_ICON, name]).unwrap();
+			let missing_image = ResourceGroup::new(empty_resources, group_bytes).unwrap();
+			assert_eq!(serde_json::to_value(missing_image).unwrap_err().to_string(), "entry not found");
+		}
 	}
 }
 
