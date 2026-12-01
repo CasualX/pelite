@@ -295,6 +295,8 @@ These tiny files rely on zeroes beyond EOF; provide that padding explicitly.
 #[test]
 fn tiny_97() {
 	let file = PeFile::from_bytes(&TINY_97).unwrap();
+	assert_eq!(file.headers().rva_to_file_offset(0), Ok(0));
+	assert_eq!(file.headers().file_offset_to_rva(0), Ok(0));
 
 	let optional_header = image::IMAGE_OPTIONAL_HEADER {
 		Magic: image::IMAGE_NT_OPTIONAL_HDR_MAGIC,

@@ -138,6 +138,25 @@ fn wrapped_headers_convert_file_offsets_for_both_formats() {
 }
 
 #[test]
+fn checksum_includes_partial_final_dword() {
+	let file_map = PeMemory::open(FILE_NAME).unwrap();
+	assert_eq!(file_map.len() % 16, 0);
+
+	for len in 1..4 {
+		let tail = &[1, 2, 3][..len];
+		let mut padded_tail = [0; 4];
+		padded_tail[..len].copy_from_slice(tail);
+		let mut image = file_map.clone();
+		image.append(tail);
+		let mut padded = file_map.clone();
+		padded.append(&padded_tail);
+		let checksum = PeFile::from_bytes(&image).unwrap().headers().check_sum();
+		let padded_checksum = PeFile::from_bytes(&padded).unwrap().headers().check_sum();
+		assert_eq!(checksum.wrapping_add(4 - len as u32), padded_checksum);
+	}
+}
+
+#[test]
 fn wrapped_images_convert_u64_virtual_addresses_for_both_formats() {
 	for path in ["demo/Demo.dll", "demo/Demo64.dll"] {
 		let file_map = PeMemory::open(path).unwrap();
@@ -351,11 +370,20 @@ fn exception_x64() {
 	let exception = file.exception_x64().unwrap();
 
 	assert_eq!(exception.functions().len(), 38);
+	let mut has_unwind_codes = false;
 	for (index, function) in exception.functions().enumerate() {
 		let image = function.image();
 		assert_eq!(exception.index_of(image.BeginAddress), Ok(index));
 		assert_ne!(exception.index_of(image.EndAddress), Ok(index));
+		let unwind = function.unwind_info().unwrap();
+		let codes = unwind.unwind_codes();
+		assert_eq!(codes.len(), unwind.image().CountOfCodes as usize);
+		has_unwind_codes |= !codes.is_empty();
+		let code_bytes = dataview::bytes(codes);
+		let record = file.slice_bytes(image.UnwindData).unwrap();
+		assert_eq!(code_bytes, &record[4..4 + code_bytes.len()]);
 	}
+	assert!(has_unwind_codes);
 	assert!(matches!(file.exception_arm64(), Err(Error::Invalid)));
 }
 

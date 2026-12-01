@@ -98,13 +98,15 @@ impl<'a, P: Copy + Pe<'a>> PeHeaders<P> {
 			self.pe.dos_header().e_lfanew as usize +
 			dataview::offset_of!(IMAGE_NT_HEADERS.OptionalHeader) +
 			dataview::offset_of!(IMAGE_OPTIONAL_HEADER.CheckSum)) / 4;
-		let dwords = unsafe { slice::from_raw_parts(image.as_ptr() as *const u32, image.len() / 4) };
+		let (dwords, tail) = image.as_chunks::<4>();
+		let mut padded_tail = [0; 4];
+		padded_tail[..tail.len()].copy_from_slice(tail);
 		let mut check_sum = 0u64;
-		for i in 0..dwords.len() {
+		for (i, &bytes) in dwords.iter().chain(iter::once(&padded_tail)).enumerate() {
 			if i == check_sum_position {
 				continue;
 			}
-			let dw = dwords[i];
+			let dw = u32::from_le_bytes(bytes);
 			check_sum = (check_sum & 0xffffffff) + dw as u64 + (check_sum >> 32);
 			if check_sum > 0xffffffff {
 				check_sum = (check_sum & 0xffffffff) + (check_sum >> 32);
@@ -124,12 +126,12 @@ impl<'a, P: Copy + Pe<'a>> PeHeaders<P> {
 	#[doc = include_str!("../docs/rva_to_file_offset.md")]
 	#[inline]
 	pub fn rva_to_file_offset(self, rva: Rva) -> Result<usize> {
-		unsafe { pe_impl::rva_to_file_offset(self.image(), rva) }
+		unsafe { pe_impl::rva_to_file_offset(self.pe.image(), rva) }
 	}
 	#[doc = include_str!("../docs/file_offset_to_rva.md")]
 	#[inline]
 	pub fn file_offset_to_rva(self, file_offset: usize) -> Result<Rva> {
-		unsafe { pe_impl::file_offset_to_rva(self.image(), file_offset) }
+		unsafe { pe_impl::file_offset_to_rva(self.pe.image(), file_offset) }
 	}
 }
 

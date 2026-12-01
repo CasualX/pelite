@@ -152,16 +152,12 @@ impl<'a, P: Copy + Pe<'a>> X64RuntimeFunction<'a, P> {
 		if self.image.UnwindData == 0 {
 			return Err(Error::Null);
 		}
-		// Read as many bytes as we can for interpretation
-		let bytes = self.pe.slice(self.image.UnwindData, mem::size_of::<UNWIND_INFO>(), mem::align_of::<UNWIND_INFO>())?;
-		let image = unsafe { &*(bytes.as_ptr() as *const UNWIND_INFO) };
-		// Calculate actual size including size of unwind codes
-		let min_size_of = mem::size_of::<UNWIND_INFO>() + mem::size_of::<UNWIND_CODE>() * image.CountOfCodes as usize;
-		if bytes.len() < min_size_of {
-			return Err(Error::Bounds);
-		}
-		// Ok
-		Ok(X64UnwindInfo { pe: self.pe, image })
+		let header_size = mem::size_of::<UNWIND_INFO>();
+		let bytes = self.pe.slice(self.image.UnwindData, header_size, mem::align_of::<UNWIND_INFO>())?;
+		let view = dataview::DataView::from(bytes);
+		let image: &UNWIND_INFO = view.get(0);
+		let codes = view.try_slice(header_size, image.CountOfCodes as usize).ok_or(Error::Bounds)?;
+		Ok(X64UnwindInfo { pe: self.pe, image, codes })
 	}
 }
 #[rustfmt::skip]
@@ -185,6 +181,7 @@ impl<'a, P: Copy + Pe<'a>> fmt::Debug for X64RuntimeFunction<'a, P> {
 pub struct X64UnwindInfo<'a, P> {
 	pe: P,
 	image: &'a UNWIND_INFO,
+	codes: &'a [UNWIND_CODE],
 }
 impl<'a, P: Copy + Pe<'a>> X64UnwindInfo<'a, P> {
 	/// Returns the PE instance.
@@ -217,8 +214,7 @@ impl<'a, P: Copy + Pe<'a>> X64UnwindInfo<'a, P> {
 	}
 	/// Returns the unwind operation codes.
 	pub fn unwind_codes(&self) -> &'a [UNWIND_CODE] {
-		let len = self.image.CountOfCodes as usize;
-		unsafe { slice::from_raw_parts(self.image.UnwindCode.as_ptr(), len) }
+		self.codes
 	}
 }
 impl<'a, P: Copy + Pe<'a>> fmt::Debug for X64UnwindInfo<'a, P> {
