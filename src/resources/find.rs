@@ -132,6 +132,24 @@ impl<'a> ResourceDirectory<'a> {
 		let manifest = str::from_utf8(bytes)?;
 		Ok(manifest)
 	}
+	/// Returns the [default embedded application icon][default-icon].
+	///
+	/// Selects the first icon group in [PE resource directory order][resource-order]
+	/// and uses its first language variant. Named groups precede groups with numeric IDs.
+	///
+	/// # Errors
+	///
+	/// * [NotFound][ResourceFindError::NotFound]: The icon group or its data is absent.
+	/// * [UnexpectedDataEntry][ResourceFindError::UnexpectedDataEntry]: An expected directory contains data.
+	/// * [UnexpectedDirectory][ResourceFindError::UnexpectedDirectory]: An expected data entry is a directory.
+	/// * [Pe][ResourceFindError::Pe]: The resource or icon group is malformed.
+	///
+	/// [default-icon]: https://learn.microsoft.com/en-us/windows/win32/shell/app-registration#using-the-applications-subkey
+	/// [resource-order]: https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#resource-directory-entries
+	pub fn default_icon(&self) -> Result<super::group::GroupIcon<'a>, ResourceFindError> {
+		let bytes = self.root()?.get_dir(ResourceName::GROUP_ICON)?.first_dir()?.first_data()?.bytes()?;
+		self.parse_group(bytes, super::group::ResourceGroupType::Icon)
+	}
 	/// Returns an icon group by name.
 	///
 	/// # Errors
@@ -156,6 +174,9 @@ impl<'a> ResourceDirectory<'a> {
 	}
 	fn find_group(&self, resource_type: ResourceName<'_>, name: ResourceName<'_>, expected_type: super::group::ResourceGroupType) -> Result<super::group::ResourceGroup<'a>, ResourceFindError> {
 		let bytes = self.find_resource(&[resource_type, name])?;
+		self.parse_group(bytes, expected_type)
+	}
+	fn parse_group(&self, bytes: &'a [u8], expected_type: super::group::ResourceGroupType) -> Result<super::group::ResourceGroup<'a>, ResourceFindError> {
 		let group = super::group::ResourceGroup::new(*self, bytes)?;
 		if group.ty() != expected_type {
 			return Err(crate::Error::BadMagic.into());
