@@ -2,6 +2,8 @@
 Resources.
 */
 
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 use core::{char, fmt, iter, mem, slice};
 
 use crate::image::*;
@@ -52,6 +54,7 @@ impl<'a> ResourceDirectory<'a> {
 	/// # Errors
 	///
 	/// * [Misaligned][Error::Misaligned], [Bounds][Error::Bounds], or [Overflow][Error::Overflow]: A directory, name, entry, or data range is invalid.
+	/// * [Invalid][Error::Invalid]: The directory contains a cycle.
 	pub fn fsck(&self) -> Result<()> {
 		self.root()?.fsck()
 	}
@@ -165,8 +168,37 @@ impl<'a> ResourceDirectoryTable<'a> {
 	/// # Errors
 	///
 	/// * [Misaligned][Error::Misaligned], [Bounds][Error::Bounds], or [Overflow][Error::Overflow]: An entry or descendant has an invalid reference.
+	/// * [Invalid][Error::Invalid]: The directory contains a cycle.
 	pub fn fsck(&self) -> Result<()> {
-		self.entries().try_for_each(|e| e.fsck())
+		enum DirectoryState {
+			Active,
+			Checked,
+		}
+
+		let mut directories = BTreeMap::new();
+		let mut stack = Vec::with_capacity(3);
+		directories.insert(self.offset, DirectoryState::Active);
+		stack.push((self.offset, self.entries()));
+		while let Some((offset, entries)) = stack.last_mut() {
+			let Some(entry) = entries.next() else {
+				directories.insert(*offset, DirectoryState::Checked);
+				stack.pop();
+				continue;
+			};
+			entry.name()?;
+			match entry.entry()? {
+				ResourceEntry::Directory(dir) => match directories.get(&dir.offset) {
+					Some(DirectoryState::Active) => return Err(Error::Invalid),
+					Some(DirectoryState::Checked) => {},
+					None => {
+						directories.insert(dir.offset, DirectoryState::Active);
+						stack.push((dir.offset, dir.entries()));
+					},
+				},
+				ResourceEntry::Data(data) => data.fsck()?,
+			}
+		}
+		Ok(())
 	}
 }
 #[rustfmt::skip]
@@ -387,6 +419,7 @@ impl<'a> ResourceDirectoryEntry<'a> {
 	/// # Errors
 	///
 	/// * [Misaligned][Error::Misaligned], [Bounds][Error::Bounds], or [Overflow][Error::Overflow]: The name, referenced entry, or a descendant is invalid.
+	/// * [Invalid][Error::Invalid]: The directory contains a cycle.
 	pub fn fsck(&self) -> Result<()> {
 		self.name()?;
 		match self.entry()? {
