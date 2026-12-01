@@ -143,17 +143,37 @@ impl<'a, P: Copy + Pe<'a>> X64RuntimeFunction<'a, P> {
 	}
 	/// Returns the function's unwind information.
 	///
+	/// Follows indirect runtime function references before reading the unwind header.
+	///
 	/// # Errors
 	///
-	/// * [`Null`][crate::Error::Null]: The unwind RVA is zero.
-	/// * [`Bounds`][crate::Error::Bounds]: The unwind record or its operation codes extend past the image.
-	/// * [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: The unwind record cannot be read.
+	/// * [`Null`][crate::Error::Null]: A runtime function reference or unwind RVA is zero.
+	/// * [`Bounds`][crate::Error::Bounds]: A referenced record or its operation codes extend past the image.
+	/// * [`Misaligned`][crate::Error::Misaligned], [`ZeroFill`][crate::Error::ZeroFill], or [`Invalid`][crate::Error::Invalid]: A referenced record cannot be read or the references form a cycle.
 	pub fn unwind_info(&self) -> Result<X64UnwindInfo<'a, P>> {
-		if self.image.UnwindData == 0 {
+		let mut unwind_rva = self.image.UnwindData;
+		let mut checkpoint = unwind_rva;
+		let mut steps = 0u64;
+		while unwind_rva & RUNTIME_FUNCTION_INDIRECT != 0 {
+			let target = unwind_rva & !RUNTIME_FUNCTION_INDIRECT;
+			if target == 0 {
+				return Err(Error::Null);
+			}
+			unwind_rva = self.pe.derva::<RUNTIME_FUNCTION>(target)?.UnwindData;
+			// Check for cycles without allocating, doubling the distance between checkpoints.
+			if unwind_rva == checkpoint {
+				return Err(Error::Invalid);
+			}
+			steps += 1;
+			if steps.is_power_of_two() {
+				checkpoint = unwind_rva;
+			}
+		}
+		if unwind_rva == 0 {
 			return Err(Error::Null);
 		}
 		let header_size = mem::size_of::<UNWIND_INFO>();
-		let bytes = self.pe.slice(self.image.UnwindData, header_size, mem::align_of::<UNWIND_INFO>())?;
+		let bytes = self.pe.slice(unwind_rva, header_size, mem::align_of::<UNWIND_INFO>())?;
 		let view = dataview::DataView::from(bytes);
 		let image: &UNWIND_INFO = view.get(0);
 		let codes = view.try_slice(header_size, image.CountOfCodes as usize).ok_or(Error::Bounds)?;

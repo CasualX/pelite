@@ -117,7 +117,7 @@ serde_impl! {
 	impl<'a, P: Copy + Pe<'a>> Serialize for TlsDirectory<'a, P> {
 		fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
 			let is_human_readable = serializer.is_human_readable();
-			let mut state = serializer.serialize_struct("TlsDirectory", 4)?;
+			let mut state = serializer.serialize_struct("TlsDirectory", 3)?;
 			state.serialize_field("image", self.image())?;
 			if cfg!(feature = "basenc") && is_human_readable {
 				#[cfg(feature = "basenc")]
@@ -126,7 +126,6 @@ serde_impl! {
 			else {
 				state.serialize_field("raw_data", &self.raw_data().ok())?;
 			}
-			state.serialize_field("slot", &self.pe.va_to_rva(self.image.AddressOfIndex.into()).ok())?;
 			state.serialize_field("callbacks", &self.callbacks().ok())?;
 			state.end()
 		}

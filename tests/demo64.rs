@@ -317,6 +317,7 @@ fn load_config() {
 	assert_eq!(image.GuardCFCheckFunctionPointer.get(), 0);
 	assert_eq!(image.GuardFlags, 0);
 	assert_eq!(image.UmaFunctionPointers.get(), 0);
+	assert_eq!(load_config.security_cookie().unwrap().get(), 0x2b99_2ddf_a232);
 
 	use pelite::pe64::image::IMAGE_LOAD_CONFIG_DIRECTORY;
 	assert_eq!(load_config.get(dataview::Field!(IMAGE_LOAD_CONFIG_DIRECTORY.Size)), Some(0x70));
@@ -327,6 +328,7 @@ fn load_config() {
 	#[cfg(feature = "serde")]
 	{
 		let value = serde_json::to_value(load_config).unwrap();
+		assert_eq!(value["security_cookie"].as_u64(), Some(0x2b99_2ddf_a232));
 		assert_eq!(value["offsets"]["GuardFlags"], 144);
 		assert_eq!(value["offsets"]["UmaFunctionPointers"], 320);
 	}
