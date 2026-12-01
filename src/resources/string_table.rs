@@ -23,19 +23,21 @@ impl<'a> StringTable<'a> {
 	/// Parses a string-table resource block.
 	///
 	/// The block must contain exactly 16 length-prefixed UTF-16LE strings. Empty strings are valid.
+	/// A block ending two bytes short of a four-byte boundary may include two zero padding bytes.
 	///
 	/// # Errors
 	///
 	/// * [Bounds][Error::Bounds]: A string length or its UTF-16 data is truncated.
 	/// * [Overflow][Error::Overflow]: A string's byte length overflows.
-	/// * [Invalid][Error::Invalid]: Data remains after the required 16 strings.
+	/// * [Invalid][Error::Invalid]: The required strings are followed by data other than alignment padding.
 	pub fn new(bytes: &'a [u8]) -> Result<StringTable<'a>> {
 		let mut remaining = bytes;
 		for _ in 0..STRINGS_PER_BLOCK {
 			let (_, tail) = split_string(remaining)?;
 			remaining = tail;
 		}
-		if !remaining.is_empty() {
+		let padded = remaining == [0, 0] && bytes.len() % 4 == 0;
+		if !remaining.is_empty() && !padded {
 			return Err(Error::Invalid);
 		}
 		Ok(StringTable { bytes })
@@ -214,6 +216,20 @@ mod tests {
 		let mut trailing = bytes;
 		trailing.push(0);
 		assert_eq!(StringTable::new(&trailing).unwrap_err(), Error::Invalid);
+		trailing.push(0);
+		assert_eq!(StringTable::new(&trailing).unwrap_err(), Error::Invalid);
+	}
+
+	#[test]
+	fn accepts_zero_padding_to_a_dword_boundary() {
+		let mut bytes = table(&[&[b'A' as u16]]);
+		bytes.extend_from_slice(&[0, 0]);
+		let parsed = StringTable::new(&bytes).unwrap();
+		assert_eq!(parsed.bytes(), bytes);
+		assert_eq!(parsed.iter().count(), STRINGS_PER_BLOCK);
+		assert_eq!(parsed.get(0).unwrap().to_string(), Ok(String::from("A")));
+		*bytes.last_mut().unwrap() = 1;
+		assert_eq!(StringTable::new(&bytes).unwrap_err(), Error::Invalid);
 	}
 
 	#[test]
