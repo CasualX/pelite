@@ -202,7 +202,7 @@ impl<'a> VersionInfo<'a> {
 			};
 
 			if !visit.version_info(version_info.key, fixed) {
-				continue;
+				return;
 			}
 
 			// MS docs: This member is always equal to zero.
