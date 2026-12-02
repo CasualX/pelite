@@ -1335,6 +1335,8 @@ pub const IMAGE_DEBUG_TYPE_POGO: u32          = 13;
 pub const IMAGE_DEBUG_TYPE_ILTCG: u32         = 14;
 pub const IMAGE_DEBUG_TYPE_MPX: u32           = 15;
 pub const IMAGE_DEBUG_TYPE_REPRO: u32         = 16;
+pub const IMAGE_DEBUG_TYPE_EMBEDDED_PORTABLE_PDB: u32 = 17;
+pub const IMAGE_DEBUG_TYPE_PDB_CHECKSUM: u32   = 19;
 pub const IMAGE_DEBUG_TYPE_EX_DLLCHARACTERISTICS: u32 = 20;
 
 pub const IMAGE_DLLCHARACTERISTICS_EX_CET_COMPAT: u32 = 0x01;
@@ -1400,6 +1402,7 @@ pub struct IMAGE_DEBUG_MISC {
 pub const FRAME_FPO: u16 = 0;
 pub const FRAME_TRAP: u16 = 1;
 pub const FRAME_TSS: u16 = 2;
+pub const FRAME_NONFPO: u16 = 3;
 
 #[derive(Copy, Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -1410,7 +1413,7 @@ pub struct FPO_DATA {
 	// # bytes in function
 	pub cbProcSize: u32,
 	// # bytes in locals/4
-	pub cdwLocals: u16,
+	pub cdwLocals: u32,
 	// # bytes in params/4
 	pub cdwParams: u16,
 	// # bytes in prolog
@@ -1421,6 +1424,24 @@ pub struct FPO_DATA {
 	// reserved : 1  // reserved for future use
 	// cbFrame  : 2  // frame type
 	pub fFlags: u8,
+}
+impl FPO_DATA {
+	/// Number of registers saved in the prolog.
+	pub fn saved_registers(&self) -> u8 {
+		self.fFlags & 7
+	}
+	/// Whether the function uses structured exception handling.
+	pub fn has_seh(&self) -> bool {
+		self.fFlags & 8 != 0
+	}
+	/// Whether the function allocates EBP.
+	pub fn uses_ebp(&self) -> bool {
+		self.fFlags & 16 != 0
+	}
+	/// Frame type as one of the `FRAME_*` constants.
+	pub fn frame_type(&self) -> u16 {
+		u16::from(self.fFlags >> 6)
+	}
 }
 
 #[derive(Copy, Clone, Debug)]
