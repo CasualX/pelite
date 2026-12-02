@@ -348,7 +348,7 @@ fn debug() {
 		assert_eq!(debug.pdb_file_name().unwrap().unwrap(), r"D:\Projects\pelite\proto\Demo\x64\Release\Demo.pdb");
 
 		let feature = debug.iter().find_map(|entry| entry.entry().unwrap().and_then(DebugData::as_vc_feature)).unwrap();
-		assert_eq!((feature.PreVCPP, feature.CCPP, feature.GS, feature.SDL, feature.GuardN), (0, 21, 21, 5, 0));
+		assert_eq!((feature.PreVCPP, feature.CCPP, feature.GS, feature.SDL, feature.GuardN), (0, 21, 21, 5, Some(0)));
 	}
 }
 

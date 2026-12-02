@@ -1,6 +1,6 @@
 //! Debug directory parsing.
 
-use core::{fmt, iter, mem, slice, str};
+use core::{fmt, iter, mem, ptr, slice, str};
 
 use crate::image;
 use crate::util::{AlignTo, CStr};
@@ -136,17 +136,24 @@ impl<'a> DebugDirectoryEntry<'a> {
 	/// # Errors
 	///
 	/// * [Bounds][Error::Bounds]: Data is unavailable or a supported record is truncated.
-	/// * [Misaligned][Error::Misaligned]: A CodeView, miscellaneous, VC feature, or PGO record is misaligned.
-	/// * [BadMagic][Error::BadMagic]: A CodeView signature is unsupported.
-	/// * [Encoding][Error::Encoding]: A required name lacks a NUL terminator.
-	/// * [Invalid][Error::Invalid]: A UTF-16 name, PGO record, or reproducible-build hash has an invalid byte length.
+	/// * [Misaligned][Error::Misaligned]: A CodeView or miscellaneous record is misaligned.
+	/// * [BadMagic][Error::BadMagic]: A CodeView or embedded Portable PDB signature is invalid or unsupported.
+	/// * [Encoding][Error::Encoding]: A required string is missing a NUL terminator or has invalid encoding.
+	/// * [Invalid][Error::Invalid]: A record has an invalid length or field value.
 	pub fn entry(&self) -> Result<Option<DebugData<'a>>> {
 		match self.image.Type {
 			image::IMAGE_DEBUG_TYPE_CODEVIEW => Ok(Some(DebugData::CodeView(code_view(self)?))),
+			image::IMAGE_DEBUG_TYPE_FPO => Ok(Some(DebugData::Fpo(Fpo::parse(self.data().ok_or(Error::Bounds)?)?))),
 			image::IMAGE_DEBUG_TYPE_MISC => Ok(Some(DebugData::Misc(debug_misc(self)?))),
-			image::IMAGE_DEBUG_TYPE_VC_FEATURE => Ok(Some(DebugData::VcFeature(vc_feature(self)?))),
-			image::IMAGE_DEBUG_TYPE_POGO => Ok(Some(DebugData::Pgo(pgo(self)?))),
+			image::IMAGE_DEBUG_TYPE_RESERVED10 => Ok(Some(DebugData::Reserved10(Reserved10 { bytes: self.data().ok_or(Error::Bounds)? }))),
+			image::IMAGE_DEBUG_TYPE_VC_FEATURE => Ok(Some(DebugData::VcFeature(VcFeature::parse(self.data().ok_or(Error::Bounds)?)?))),
+			image::IMAGE_DEBUG_TYPE_POGO => Ok(Some(DebugData::Pgo(Pgo::parse(self.data().ok_or(Error::Bounds)?)?))),
+			image::IMAGE_DEBUG_TYPE_ILTCG if self.image.SizeOfData == 0 => Ok(Some(DebugData::Iltcg(Iltcg {}))),
 			image::IMAGE_DEBUG_TYPE_REPRO => Ok(Some(DebugData::Repro(repro(self.data().ok_or(Error::Bounds)?)?))),
+			image::IMAGE_DEBUG_TYPE_EMBEDDED_PORTABLE_PDB => {
+				Ok(Some(DebugData::EmbeddedPortablePdb(EmbeddedPortablePdb::parse(self.data().ok_or(Error::Bounds)?)?)))
+			},
+			image::IMAGE_DEBUG_TYPE_PDB_CHECKSUM => Ok(Some(DebugData::PdbChecksum(PdbChecksum::parse(self.data().ok_or(Error::Bounds)?)?))),
 			image::IMAGE_DEBUG_TYPE_EX_DLLCHARACTERISTICS => {
 				let data = self.data().ok_or(Error::Bounds)?;
 				let bits = u32::from_le_bytes(*data.first_chunk().ok_or(Error::Bounds)?);
@@ -242,37 +249,6 @@ fn debug_misc_name(data: &[u8], unicode: bool) -> Result<DebugMiscName<'_>> {
 	Ok(DebugMiscName::Unicode(&words[..len]))
 }
 
-fn vc_feature<'a>(dir: &DebugDirectoryEntry<'a>) -> Result<&'a image::IMAGE_DEBUG_VC_FEATURE> {
-	let data = dir.data().ok_or(Error::Bounds)?;
-	if data.len() < mem::size_of::<image::IMAGE_DEBUG_VC_FEATURE>() {
-		return Err(Error::Bounds);
-	}
-	if !data.as_ptr().aligned_to(mem::align_of::<image::IMAGE_DEBUG_VC_FEATURE>()) {
-		return Err(Error::Misaligned);
-	}
-	// SAFETY: The complete record is in bounds and aligned, and all fields are u32.
-	Ok(unsafe { &*data.as_ptr().cast::<image::IMAGE_DEBUG_VC_FEATURE>() })
-}
-
-fn pgo<'a>(dir: &DebugDirectoryEntry<'a>) -> Result<Pgo<'a>> {
-	let data = dir.data().ok_or(Error::Bounds)?;
-	if data.len() < 4 {
-		return Err(Error::Bounds);
-	}
-	if data.len() % mem::size_of::<u32>() != 0 {
-		return Err(Error::Invalid);
-	}
-	if !data.as_ptr().aligned_to(4) {
-		return Err(Error::Misaligned);
-	}
-	let image = unsafe { slice::from_raw_parts(data.as_ptr() as *const u32, data.len() / 4) };
-	let pgo = Pgo { image };
-	for item in pgo {
-		item?;
-	}
-	Ok(pgo)
-}
-
 fn repro(data: &[u8]) -> Result<Repro<'_>> {
 	if data.is_empty() {
 		return Ok(Repro { hash: None });
@@ -294,14 +270,24 @@ fn repro(data: &[u8]) -> Result<Repro<'_>> {
 pub enum DebugData<'a> {
 	/// CodeView information, usually including a PDB path.
 	CodeView(CodeView<'a>),
+	/// Frame pointer omission data for x86 functions.
+	Fpo(Fpo<'a>),
 	/// Miscellaneous debug information.
 	Misc(DebugMisc<'a>),
+	/// Opaque payload for reserved debug type 10.
+	Reserved10(Reserved10<'a>),
 	/// Visual C++ feature counters.
-	VcFeature(&'a image::IMAGE_DEBUG_VC_FEATURE),
+	VcFeature(VcFeature),
 	/// Profile-guided optimization information.
 	Pgo(Pgo<'a>),
+	/// Incremental link-time code generation marker.
+	Iltcg(Iltcg),
 	/// Reproducible-build marker or hash.
 	Repro(Repro<'a>),
+	/// Embedded Portable PDB metadata and compressed data.
+	EmbeddedPortablePdb(EmbeddedPortablePdb<'a>),
+	/// Checksum of the associated PDB.
+	PdbChecksum(PdbChecksum<'a>),
 	/// Extended DLL characteristics.
 	ExDllChars(ExDllChars),
 }
@@ -313,6 +299,13 @@ impl<'a> DebugData<'a> {
 			_ => None,
 		}
 	}
+	/// Returns the frame pointer omission table, if present.
+	pub fn as_fpo(self) -> Option<Fpo<'a>> {
+		match self {
+			DebugData::Fpo(fpo) => Some(fpo),
+			_ => None,
+		}
+	}
 	/// Returns the miscellaneous entry, if this variant contains one.
 	pub fn as_misc(self) -> Option<DebugMisc<'a>> {
 		match self {
@@ -320,14 +313,14 @@ impl<'a> DebugData<'a> {
 			_ => None,
 		}
 	}
-	/// Returns the Visual C++ feature counters, if this variant contains them.
-	pub fn as_vc_feature(self) -> Option<&'a image::IMAGE_DEBUG_VC_FEATURE> {
+	/// Returns the Visual C++ feature counters, with `GuardN` absent in older records.
+	pub fn as_vc_feature(self) -> Option<VcFeature> {
 		match self {
 			DebugData::VcFeature(feature) => Some(feature),
 			_ => None,
 		}
 	}
-	/// Returns the PGO entry, if this variant contains one.
+	/// Returns the PGO entry, if present.
 	pub fn as_pgo(self) -> Option<Pgo<'a>> {
 		match self {
 			DebugData::Pgo(pgo) => Some(pgo),
@@ -338,6 +331,20 @@ impl<'a> DebugData<'a> {
 	pub fn as_repro(self) -> Option<Repro<'a>> {
 		match self {
 			DebugData::Repro(repro) => Some(repro),
+			_ => None,
+		}
+	}
+	/// Returns the embedded Portable PDB metadata, if present.
+	pub fn as_embedded_portable_pdb(self) -> Option<EmbeddedPortablePdb<'a>> {
+		match self {
+			DebugData::EmbeddedPortablePdb(pdb) => Some(pdb),
+			_ => None,
+		}
+	}
+	/// Returns the PDB checksum, if present.
+	pub fn as_pdb_checksum(self) -> Option<PdbChecksum<'a>> {
+		match self {
+			DebugData::PdbChecksum(checksum) => Some(checksum),
 			_ => None,
 		}
 	}
@@ -454,26 +461,114 @@ pub enum DebugMiscName<'a> {
 
 //----------------------------------------------------------------
 
+/// Table of frame pointer omission records for x86 functions.
+#[derive(Copy, Clone)]
+pub struct Fpo<'a> {
+	bytes: &'a [u8],
+}
+impl<'a> Fpo<'a> {
+	fn parse(bytes: &'a [u8]) -> Result<Self> {
+		if bytes.len() % mem::size_of::<image::FPO_DATA>() != 0 {
+			return Err(Error::Bounds);
+		}
+		Ok(Self { bytes })
+	}
+	/// Returns the records in table order.
+	pub fn iter(&self) -> impl ExactSizeIterator<Item = image::FPO_DATA> + Clone + 'a {
+		self.bytes.chunks_exact(mem::size_of::<image::FPO_DATA>()).map(|record| {
+			// SAFETY: Each chunk is a full record and every bit pattern is valid.
+			unsafe { ptr::read_unaligned(record.as_ptr().cast::<image::FPO_DATA>()) }
+		})
+	}
+}
+impl fmt::Debug for Fpo<'_> {
+	fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+		f.debug_struct("Fpo")
+			.field("functions", &crate::util::DebugList(self.iter()))
+			.finish()
+	}
+}
+
+/// Opaque payload for reserved debug type 10.
+#[derive(Copy, Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct Reserved10<'a> {
+	#[cfg_attr(feature = "serde", serde(rename = "data"))]
+	bytes: &'a [u8],
+}
+impl<'a> Reserved10<'a> {
+	/// Returns the payload exactly as stored in the image.
+	pub fn bytes(&self) -> &'a [u8] {
+		self.bytes
+	}
+}
+
+/// Visual C++ feature counters, including any optional fields present in the record.
+#[allow(non_snake_case)]
+#[derive(Copy, Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct VcFeature {
+	/// Objects compiled with a compiler older than Visual C++ 11.
+	pub PreVCPP: u32,
+	/// C and C++ objects.
+	pub CCPP: u32,
+	/// Objects using buffer security checks.
+	pub GS: u32,
+	/// Objects using SDL checks.
+	pub SDL: u32,
+	/// GuardN counter, if it is present.
+	pub GuardN: Option<u32>,
+}
+impl VcFeature {
+	fn parse(data: &[u8]) -> Result<Self> {
+		let (counters, tail) = data.split_first_chunk::<16>().ok_or(Error::Bounds)?;
+		let guard_n = if tail.is_empty() {
+			None
+		}
+		else {
+			Some(u32::from_le_bytes(*tail.first_chunk().ok_or(Error::Bounds)?))
+		};
+		let (counters, _) = counters.as_chunks::<4>();
+		Ok(Self {
+			PreVCPP: u32::from_le_bytes(counters[0]),
+			CCPP: u32::from_le_bytes(counters[1]),
+			GS: u32::from_le_bytes(counters[2]),
+			SDL: u32::from_le_bytes(counters[3]),
+			GuardN: guard_n,
+		})
+	}
+}
+
 /// Profile-guided optimization information.
 #[derive(Copy, Clone)]
 pub struct Pgo<'a> {
-	pub(crate) image: &'a [u32],
+	bytes: &'a [u8],
 }
 impl<'a> Pgo<'a> {
-	/// Returns the raw PGO record words.
-	pub fn image(&self) -> &'a [u32] {
-		self.image
+	fn parse(bytes: &'a [u8]) -> Result<Self> {
+		if bytes.len() < 4 {
+			return Err(Error::Bounds);
+		}
+		if bytes.len() % 4 != 0 {
+			return Err(Error::Invalid);
+		}
+		let pgo = Self { bytes };
+		for item in pgo.iter() {
+			item?;
+		}
+		Ok(pgo)
+	}
+	/// Returns the raw PGO record bytes.
+	pub fn bytes(&self) -> &'a [u8] {
+		self.bytes
 	}
 	/// Returns the PGO format signature.
 	pub fn signature(&self) -> PgoSignature {
-		PgoSignature::from(self.image.first().copied().unwrap_or_default())
+		PgoSignature::from(u32::from_le_bytes(*self.bytes.first_chunk().unwrap()))
 	}
 	/// Returns an iterator over PGO sections.
-	///
-	/// The iterator yields [Bounds][Error::Bounds] for a truncated section and [Encoding][Error::Encoding] for a section name without a NUL terminator.
 	pub fn iter(&self) -> PgoIter<'a> {
-		let image = if self.image.len() >= 1 { &self.image[1..] } else { self.image };
-		PgoIter { image }
+		PgoIter { bytes: &self.bytes[4..] }
 	}
 }
 impl<'a> IntoIterator for Pgo<'a> {
@@ -483,7 +578,7 @@ impl<'a> IntoIterator for Pgo<'a> {
 		self.iter()
 	}
 }
-impl<'a> fmt::Debug for Pgo<'a> {
+impl fmt::Debug for Pgo<'_> {
 	fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
 		f.debug_struct("Pgo")
 			.field("signature", &self.signature())
@@ -554,32 +649,26 @@ impl From<[u8; 4]> for PgoSignature {
 /// Iterator over PGO sections.
 #[derive(Clone)]
 pub struct PgoIter<'a> {
-	image: &'a [u32],
+	bytes: &'a [u8],
 }
 impl<'a> Iterator for PgoIter<'a> {
 	type Item = Result<PgoItem<'a>>;
 	fn next(&mut self) -> Option<Self::Item> {
-		if self.image.is_empty() {
-			None
+		if self.bytes.is_empty() {
+			return None;
 		}
-		else if self.image.len() >= 3 {
-			let rva = self.image[0];
-			let size = self.image[1];
-			let name = match CStr::from_bytes(dataview::bytes(&self.image[2..])) {
-				Some(name) => name,
-				None => {
-					self.image = &[];
-					return Some(Err(Error::Encoding));
-				},
-			};
-			let len = name.len() >> 2;
-			self.image = &self.image[2 + len + 1..];
-			Some(Ok(PgoItem { rva, size, name }))
+		if self.bytes.len() < 12 {
+			self.bytes = &[];
+			return Some(Err(Error::Bounds));
 		}
-		else {
-			self.image = &[];
-			Some(Err(Error::Bounds))
-		}
+		let (rva, bytes) = self.bytes.split_first_chunk().unwrap();
+		let (size, bytes) = bytes.split_first_chunk().unwrap();
+		let Some(name) = CStr::from_bytes(bytes) else {
+			self.bytes = &[];
+			return Some(Err(Error::Encoding));
+		};
+		self.bytes = &bytes[name.c_str().len().next_multiple_of(4)..];
+		Some(Ok(PgoItem { rva: u32::from_le_bytes(*rva), size: u32::from_le_bytes(*size), name }))
 	}
 }
 impl<'a> core::iter::FusedIterator for PgoIter<'a> {}
@@ -596,6 +685,11 @@ pub struct PgoItem<'a> {
 	pub name: &'a CStr,
 }
 
+/// Empty incremental link-time code generation marker.
+#[derive(Copy, Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct Iltcg {}
+
 /// A reproducible-build marker with an optional embedded hash.
 #[derive(Copy, Clone, Debug)]
 pub struct Repro<'a> {
@@ -605,6 +699,84 @@ impl<'a> Repro<'a> {
 	/// Returns the embedded hash bytes, if present.
 	pub fn hash(&self) -> Option<&'a [u8]> {
 		self.hash
+	}
+}
+
+/// Embedded Portable PDB header and raw Deflate payload.
+#[derive(Copy, Clone)]
+pub struct EmbeddedPortablePdb<'a> {
+	uncompressed_size: u32,
+	compressed_data: &'a [u8],
+}
+impl<'a> EmbeddedPortablePdb<'a> {
+	fn parse(bytes: &'a [u8]) -> Result<Self> {
+		let (signature, bytes) = bytes.split_first_chunk().ok_or(Error::Bounds)?;
+		if signature != b"MPDB" {
+			return Err(Error::BadMagic);
+		}
+		let (size, compressed_data) = bytes.split_first_chunk().ok_or(Error::Bounds)?;
+		if compressed_data.is_empty() {
+			return Err(Error::Bounds);
+		}
+		let uncompressed_size = u32::from_le_bytes(*size);
+		if uncompressed_size == 0 || uncompressed_size > i32::MAX as u32 {
+			return Err(Error::Invalid);
+		}
+		Ok(Self { uncompressed_size, compressed_data })
+	}
+	/// Returns the uncompressed size declared by the record.
+	pub fn uncompressed_size(&self) -> u32 {
+		self.uncompressed_size
+	}
+	/// Returns the size of the raw Deflate stream.
+	pub fn compressed_size(&self) -> u32 {
+		// The stream is part of an entry whose size is stored as a u32.
+		self.compressed_data.len() as u32
+	}
+	/// Returns the raw Deflate stream.
+	pub fn compressed_data(&self) -> &'a [u8] {
+		self.compressed_data
+	}
+}
+impl fmt::Debug for EmbeddedPortablePdb<'_> {
+	fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+		f.debug_struct("EmbeddedPortablePdb")
+			.field("uncompressed_size", &self.uncompressed_size)
+			.field("compressed_size", &self.compressed_size())
+			.finish()
+	}
+}
+
+/// Checksum of the PDB associated with the image.
+#[derive(Copy, Clone, Debug)]
+pub struct PdbChecksum<'a> {
+	algorithm: &'a str,
+	checksum: &'a [u8],
+}
+impl<'a> PdbChecksum<'a> {
+	fn parse(bytes: &'a [u8]) -> Result<Self> {
+		let name = CStr::from_bytes(bytes).ok_or(Error::Encoding)?;
+		let algorithm = name.to_str()?;
+		let checksum = &bytes[name.c_str().len()..];
+		let expected_length = match algorithm {
+			"SHA1" => 20,
+			"SHA256" => 32,
+			"SHA384" => 48,
+			"SHA512" => 64,
+			_ => checksum.len(),
+		};
+		if algorithm.is_empty() || checksum.is_empty() || checksum.len() != expected_length {
+			return Err(Error::Invalid);
+		}
+		Ok(Self { algorithm, checksum })
+	}
+	/// Returns the case-sensitive algorithm name.
+	pub fn algorithm(&self) -> &'a str {
+		self.algorithm
+	}
+	/// Returns the checksum bytes.
+	pub fn checksum(&self) -> &'a [u8] {
+		self.checksum
 	}
 }
 
@@ -695,7 +867,14 @@ serde_impl! {
 			state.end()
 		}
 	}
-	impl<'a> Serialize for Pgo<'a> {
+	impl Serialize for Fpo<'_> {
+		fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+			let mut state = serializer.serialize_struct("Fpo", 1)?;
+			state.serialize_field("functions", &SerdeIter(self.iter()))?;
+			state.end()
+		}
+	}
+	impl Serialize for Pgo<'_> {
 		fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
 			let mut state = serializer.serialize_struct("Pgo", 2)?;
 			state.serialize_field("signature", &self.signature())?;
@@ -712,6 +891,28 @@ serde_impl! {
 			}
 			else {
 				state.serialize_field("hash", &self.hash)?;
+			}
+			state.end()
+		}
+	}
+	impl Serialize for EmbeddedPortablePdb<'_> {
+		fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+			let mut state = serializer.serialize_struct("EmbeddedPortablePdb", 2)?;
+			state.serialize_field("uncompressed_size", &self.uncompressed_size)?;
+			state.serialize_field("compressed_size", &self.compressed_size())?;
+			state.end()
+		}
+	}
+	impl Serialize for PdbChecksum<'_> {
+		fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+			let is_human_readable = serializer.is_human_readable();
+			let mut state = serializer.serialize_struct("PdbChecksum", 2)?;
+			state.serialize_field("algorithm", self.algorithm)?;
+			if is_human_readable {
+				state.serialize_field("checksum", &basenc::LowerHex.encode(self.checksum))?;
+			}
+			else {
+				state.serialize_field("checksum", &self.checksum)?;
 			}
 			state.end()
 		}
