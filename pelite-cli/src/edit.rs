@@ -1,5 +1,7 @@
+use std::mem;
 use super::*;
 
+mod add_section;
 mod fix_section_names;
 mod rebase;
 
@@ -7,13 +9,10 @@ pub fn command() -> clap::Command {
 	clap::Command::new("edit")
 		.about("Edit a PE file")
 		.after_help(include_str!("docs/edit.md"))
+		.args_conflicts_with_subcommands(true)
+		.subcommand(add_section::command())
 		.arg(summary::file_arg().required(true))
-		.arg(clap::Arg::new("output")
-			.long("output")
-			.short('o')
-			.value_name("OUTPUT")
-			.value_parser(clap::value_parser!(PathBuf))
-			.help("Write the edited file here instead of replacing the input"))
+		.arg(output_arg())
 		.arg(clap::Arg::new("fix-baserelocs")
 			.long("fix-baserelocs")
 			.action(clap::ArgAction::SetTrue)
@@ -34,7 +33,20 @@ pub fn command() -> clap::Command {
 			.help("Convert a memory image to file layout by using section virtual offsets and sizes"))
 }
 
+fn output_arg() -> clap::Arg {
+	clap::Arg::new("output")
+		.long("output")
+		.short('o')
+		.value_name("OUTPUT")
+		.value_parser(clap::value_parser!(PathBuf))
+		.help("Write the edited file here instead of replacing the input")
+}
+
 pub fn run(matches: &clap::ArgMatches) -> Result {
+	if let Some(("add-section", matches)) = matches.subcommand() {
+		return add_section::run(matches);
+	}
+
 	let path = matches.get_one::<PathBuf>("file").expect("required by clap");
 	let mut bytes = pelite::PeMemory::open(path).file_context("open", path)?;
 
